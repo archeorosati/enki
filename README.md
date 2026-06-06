@@ -106,40 +106,13 @@ Have questions? Open an [issue](https://github.com/archeorosati/enki/issues) or 
 **License**: GPL-3.0  
 **Author**: Paolo Rosati
 **Status**: 🚧 *Under active development*
-
 ## 4. Repository structure
 
-A suggested repository structure is:
+The current ENKI repository is organized as follows:
 
-```text
-ENKI/
-│
-├── data/
-│   ├── train/
-│   │   ├── positive/
-│   │   └── negative/
-│   ├── validation/
-│   │   ├── positive/
-│   │   └── negative/
-│   └── test/
-│
-├── models/
-│   └── enki0_0.keras
-│
-├── scripts/
-│   ├── train_enki.py
-│   ├── validate_enki.py
-│   └── test_custom_sample.py
-│
-├── gis/
-│   ├── sample_grid.gpkg
-│   └── qgis_join_example.md
-│
-├── results/
-│   └── predictions.csv
-│
-└── README.md
-```
+text ENKI/ │ ├── model_enki/ │   ├── enki0_0.keras │   └── use_the_model.md │ ├── normalization_enki/ │   └── 0_normalization_enki.py │ ├── training_enki/ │   ├── 1_install_dependencies.py │   ├── 2_training_data_download.py │   ├── 3_train_enki.py │   ├── config_resume.yaml │   └── recomendation_win_linux.md │ ├── validate_enki/ │   ├── 4_validation_data_download.py │   └── 5_validate_enki.py │ ├── test_enki/ │   ├── 6_test_data_download.py │   └── 7_test_enki.py │ ├── LICENSE └── README.md 
+
+---
 
 ## 5. Downloading the dataset and model
 
@@ -150,13 +123,21 @@ To use ENKI, download:
 3. the trained model enki0_0.keras;
 4. the Python scripts from this GitHub repository.
 
-Example:
+The ENKI dataset is available on Zenodo:
 
-bash git clone https://github.com/your-username/enki.git cd enki 
+- ENKI Dataset on Zenodo
 
-Then place the downloaded datasets into the corresponding folders:
+The repository can be cloned with:
 
-text data/train/ data/validation/ data/test/ models/ 
+bash git clone https://github.com/archeorosati/enki.git cd enki 
+
+The trained model is stored in:
+
+text model_enki/enki0_0.keras 
+
+The main workflow scripts are organized into dedicated folders:
+
+text normalization_enki/ training_enki/ validate_enki/ test_enki/ model_enki/ 
 
 ---
 
@@ -175,9 +156,21 @@ The training workflow is based on:
 
 The original ENKI training was carried out using standard hardware, including an Apple MacBook Air M2 with 8 GB RAM. The workflow was therefore designed to remain lightweight and accessible.
 
-To launch training:
+Before training, install the required dependencies:
 
-bash python scripts/train_enki.py 
+bash python training_enki/1_install_dependencies.py 
+
+Then download or prepare the training dataset:
+
+bash python training_enki/2_training_data_download.py 
+
+To launch the training phase:
+
+bash python training_enki/3_train_enki.py 
+
+The training configuration can be managed through:
+
+text training_enki/config_resume.yaml 
 
 Typical configurable parameters include:
 
@@ -201,7 +194,7 @@ The training process produces a .keras model that can be reused for validation a
 
 After training, the model should be validated on unseen images.
 
-The validation script:
+The validation workflow:
 
 1. loads the trained .keras model;
 2. imports the validation dataset;
@@ -210,9 +203,13 @@ The validation script:
 5. compares predictions with ground-truth labels;
 6. calculates performance metrics.
 
+To download or prepare the validation dataset:
+
+bash python validate_enki/4_validation_data_download.py 
+
 To validate the model:
 
-bash python scripts/validate_enki.py 
+bash python validate_enki/5_validate_enki.py 
 
 Suggested metrics include:
 
@@ -237,11 +234,19 @@ Users do not need to repeat the full training workflow in order to test a new ar
 
 To classify a custom sample, users can load the pre-trained model:
 
-text models/enki0_0.keras 
+text model_enki/enki0_0.keras 
 
-and run it on a folder of new .jpg images.
+Instructions for using the trained model are available in:
 
-bash python scripts/test_custom_sample.py 
+text model_enki/use_the_model.md 
+
+To download or prepare the test dataset:
+
+bash python test_enki/6_test_data_download.py 
+
+To run ENKI on a test sample:
+
+bash python test_enki/7_test_enki.py 
 
 The input folder should contain image tiles extracted from the target area.
 
@@ -345,11 +350,11 @@ text Rosati, P. 2025. ENKI: An AI Assistant for Semi-Automatically Identifying A
 
 Dataset:
 
-text Rosati, P. 2025. ENKI Dataset. Zenodo. DOI: add DOI here. 
+text Rosati, P. 2025. ENKI Dataset. Zenodo. DOI: https://doi.org/10.5281/zenodo.14950564 
 
 Code and model:
 
-text Rosati, P. 2025. ENKI GitHub Repository. 
+text Rosati, P. 2025. ENKI GitHub Repository. https://github.com/archeorosati/enki 
 
 ---
 
