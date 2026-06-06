@@ -110,7 +110,33 @@ Have questions? Open an [issue](https://github.com/archeorosati/enki/issues) or 
 
 The current ENKI repository is organized as follows:
 
-```text ENKI/ │ ├── model_enki/ │   ├── enki0_0.keras │   └── use_the_model.md │ ├── normalization_enki/ │   └── 0_normalization_enki.py │ ├── training_enki/ │   ├── 1_install_dependencies.py │   ├── 2_training_data_download.py │   ├── 3_train_enki.py │   ├── config_resume.yaml │   └── recomendation_win_linux.md │ ├── validate_enki/ │   ├── 4_validation_data_download.py │   └── 5_validate_enki.py │ ├── test_enki/ │   ├── 6_test_data_download.py │   └── 7_test_enki.py │ ├── LICENSE └── README.md 
+```text
+ENKI/
+│
+├── model_enki/
+│   ├── enki0_0.keras
+│   └── use_the_model.md
+│
+├── normalization_enki/
+│   └── 0_normalization_enki.py
+│
+├── training_enki/
+│   ├── 1_install_dependencies.py
+│   ├── 2_training_data_download.py
+│   ├── 3_train_enki.py
+│   ├── config_resume.yaml
+│   └── recomendation_win_linux.md
+│
+├── validate_enki/
+│   ├── 4_validation_data_download.py
+│   └── 5_validate_enki.py
+│
+├── test_enki/
+│   ├── 6_test_data_download.py
+│   └── 7_test_enki.py
+│
+├── LICENSE
+└── README.md
 ```
 ---
 
