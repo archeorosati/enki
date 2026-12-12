@@ -1,5 +1,9 @@
 # Enki – QGIS plugin (experimental)
 
+<img src="enki/icon_256.png" width="96" alt="𒀭𒂗𒆠 Enki in Sumerian cuneiform">
+
+The icon writes the name of the god Enki in Sumerian cuneiform: 𒀭𒂗𒆠 (dEn-ki).
+
 Runs the Enki model on an area you draw in QGIS and lets you label the results
 (Sì / No / Dubbio), so that verified false positives and true positives can be
 collected to retrain the model.
@@ -42,6 +46,14 @@ Save the output to a GeoPackage, edit the `etichetta` field, then run:
 
 Copies the labelled tiles into `Positive/`, `Negative/` and `Dubbio/` and writes `labels.csv`.
 Do not use the `Dubbio` tiles for training.
+
+**Enki – smista le tile con i siti noti**
+
+Sorts the tiles of a run into four folders using known sites (e.g. ANE):
+`Positivi_ANE` (within 250 m of a site), `Zona_grigia` (250–700 m, left out of training),
+`Da_verificare` (score ≥ 99% farther than 700 m: possible false positives or unrecorded sites,
+to be checked by hand) and `Negativi` (score < 50% farther than 700 m, random sample, one per
+positive by default). Distances and thresholds are parameters; `smistamento.csv` records each cell.
 
 ## Notes
 

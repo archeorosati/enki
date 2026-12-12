@@ -1,4 +1,5 @@
 import math
+import os
 
 from qgis.core import (
     Qgis,    QgsDistanceArea, QgsFillSymbol, QgsSingleSymbolRenderer, QgsUnitTypes,
@@ -6,10 +7,12 @@ from qgis.core import (
     QgsRasterLayer, QgsVectorLayer,
 )
 from qgis.gui import QgsMapToolExtent
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 
 from .alg_detect import EnkiDetect
 from .alg_export import EnkiExport
+from .alg_sort import EnkiSort
 
 
 class EnkiProvider(QgsProcessingProvider):
@@ -19,9 +22,13 @@ class EnkiProvider(QgsProcessingProvider):
     def name(self):
         return "Enki"
 
+    def icon(self):
+        return QIcon(os.path.join(os.path.dirname(__file__), "icon.png"))
+
     def loadAlgorithms(self):
         self.addAlgorithm(EnkiDetect())
         self.addAlgorithm(EnkiExport())
+        self.addAlgorithm(EnkiSort())
 
 
 class EnkiPlugin:
@@ -39,7 +46,7 @@ class EnkiPlugin:
     def initGui(self):
         self.initProcessing()
         self.action = QAction(
-            QgsApplication.getThemeIcon("/mActionSelectRectangle.svg"),
+            QIcon(os.path.join(os.path.dirname(__file__), "icon.png")),
             "Enki: disegna l'area da analizzare", self.iface.mainWindow())
         self.action.setCheckable(True)
         self.action.triggered.connect(self.start_drawing)
