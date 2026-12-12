@@ -75,8 +75,8 @@ def save_png(rgb_float, path):
 
 
 class EnkiDetect(QgsProcessingAlgorithm):
-    AREA, LAYER, MODEL, CELL, OVERLAP, PX, MAXAREA, TILES, OUTPUT = (
-        "AREA", "LAYER", "MODEL", "CELL", "OVERLAP", "PX", "MAXAREA", "TILES", "OUTPUT")
+    AREA, LAYER, MODEL, CELL, OVERLAP, PX, MAXAREA, TILES, SITES, OUTPUT = (
+        "AREA", "LAYER", "MODEL", "CELL", "OVERLAP", "PX", "MAXAREA", "TILES", "SITES", "OUTPUT")
 
     def name(self):
         return "detect"
@@ -121,6 +121,8 @@ class EnkiDetect(QgsProcessingAlgorithm):
             self.MAXAREA, "Area massima (km²)", NUM_DOUBLE, 10.0, minValue=0.1))
         self.addParameter(QgsProcessingParameterFolderDestination(
             self.TILES, "Cartella dove salvare le tile (per le etichette)", optional=True))
+        self.addParameter(QgsProcessingParameterFeatureSource(
+            self.SITES, "Siti noti per lo smistamento automatico (facoltativo, es. ANE)", optional=True))
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, "Celle Enki", VECTOR_POLYGON))
 
@@ -153,6 +155,11 @@ class EnkiDetect(QgsProcessingAlgorithm):
         overlap = self.parameterAsBool(parameters, self.OVERLAP, context)
         px = self.parameterAsInt(parameters, self.PX, context)
         tiles = self.parameterAsString(parameters, self.TILES, context)
+        self.sites = parameters.get(self.SITES) or None
+        if self.sites and not tiles:
+            tiles = os.path.join(QgsProcessingUtils.tempFolder(), "enki_tiles")
+            feedback.pushInfo("Tile salvate in " + tiles)
+        self.tiles = tiles
         if tiles:
             os.makedirs(tiles, exist_ok=True)
 
@@ -217,4 +224,11 @@ class EnkiDetect(QgsProcessingAlgorithm):
             cats.append(QgsRendererCategory(value, sym, value))
         lyr.setRenderer(QgsCategorizedSymbolRenderer("classe", cats))
         lyr.triggerRepaint()
+        if getattr(self, "sites", None) and self.tiles:
+            import processing
+            out = os.path.join(self.tiles, "smistamento")
+            processing.run("enki:sort_known_sites", {
+                "CELLS": lyr, "TILES": self.tiles, "SITES": self.sites, "OUTPUT": out},
+                context=context, feedback=feedback)
+            feedback.pushInfo("Tile smistate in " + out)
         return {self.OUTPUT: self.dest_id}

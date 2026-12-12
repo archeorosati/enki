@@ -55,6 +55,10 @@ Sorts the tiles of a run into four folders using known sites (e.g. ANE):
 to be checked by hand) and `Negativi` (score < 50% farther than 700 m, random sample, one per
 positive by default). Distances and thresholds are parameters; `smistamento.csv` records each cell.
 
+The same sorting runs automatically at the end of **riconosci tell** if a layer of known sites is chosen
+in its dialog: the tiles are then saved (in the chosen folder, or a temporary one) and sorted into
+`<tiles>/smistamento/`.
+
 ## Notes
 
 - The ONNX model reproduces the published Keras scores (difference below 0.001 percentage
