@@ -59,6 +59,9 @@ The same sorting runs automatically at the end of **riconosci tell** if a layer 
 in its dialog: the tiles are then saved (in the chosen folder, or a temporary one) and sorted into
 `<tiles>/smistamento/`.
 
+Tiles are named `<date>_<time>_<cell>.png` (field `tile`), so several runs can share the same
+folder: each run adds its tiles and its own `smistamento_<date>_<time>.csv` without overwriting.
+
 ## Notes
 
 - The ONNX model reproduces the published Keras scores (difference below 0.001 percentage

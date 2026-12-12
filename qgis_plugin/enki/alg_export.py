@@ -2,6 +2,14 @@ import csv
 import os
 import shutil
 
+
+def tile_file(feat, folder):
+    """Tile of a cell: the 'tile' field if present, else <id>.png (older runs)."""
+    names = feat.fields().names()
+    if "tile" in names and feat["tile"]:
+        return os.path.join(folder, str(feat["tile"]))
+    return os.path.join(folder, "%d.png" % feat["id"])
+
 from qgis.core import (
     QgsProcessing, QgsProcessingAlgorithm, QgsProcessingException,
     QgsProcessingParameterFile, QgsProcessingParameterFolderDestination,
@@ -54,15 +62,15 @@ class EnkiExport(QgsProcessingAlgorithm):
             lab = f["etichetta"]
             if lab not in FOLDERS:
                 continue
-            src = os.path.join(tiles, "%d.png" % f["id"])
+            src = tile_file(f, tiles)
             if not os.path.isfile(src):
                 missing += 1
                 continue
             shutil.copy2(src, os.path.join(out, FOLDERS[lab], os.path.basename(src)))
-            rows.append([f["id"], f["score"], lab])
+            rows.append([os.path.basename(src), f["score"], lab])
         with open(os.path.join(out, "labels.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
-            w.writerow(["id", "score", "etichetta"])
+            w.writerow(["tile", "score", "etichetta"])
             w.writerows(rows)
         feedback.pushInfo("Tile copiate: %d; tile mancanti: %d." % (len(rows), missing))
         return {self.OUTPUT: out}

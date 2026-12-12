@@ -160,6 +160,8 @@ class EnkiDetect(QgsProcessingAlgorithm):
             tiles = os.path.join(QgsProcessingUtils.tempFolder(), "enki_tiles")
             feedback.pushInfo("Tile salvate in " + tiles)
         self.tiles = tiles
+        import datetime
+        run_tag = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         if tiles:
             os.makedirs(tiles, exist_ok=True)
 
@@ -169,6 +171,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
         fields.append(QgsField("classe", T_STRING))
         fields.append(QgsField("etichetta", T_STRING))
         fields.append(QgsField("griglia", T_STRING))
+        fields.append(QgsField("tile", T_STRING))
         sink, self.dest_id = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields, WKB_POLYGON, crs)
 
@@ -194,14 +197,15 @@ class EnkiDetect(QgsProcessingAlgorithm):
                 break
             rgb = render_cell(layer, crs, context.transformContext(), r, px)
             s = model.score(rgb)
+            tile_name = "%s_%d.png" % (run_tag, i) if tiles else None
             if tiles:
                 from .core import tf_bilinear
-                save_png(tf_bilinear(rgb), os.path.join(tiles, "%d.png" % i))
+                save_png(tf_bilinear(rgb), os.path.join(tiles, tile_name))
             c = classify(s)
             n_pos += c == "positivo"
             f = QgsFeature(fields)
             f.setGeometry(g)
-            f.setAttributes([i, round(s, 4), c, None, gname])
+            f.setAttributes([i, round(s, 4), c, None, gname, tile_name])
             sink.addFeature(f, FAST_INSERT)
             feedback.setProgress(100.0 * i / len(cells))
         feedback.pushInfo("Celle positive (>= 99%%): %d su %d." % (n_pos, len(cells)))

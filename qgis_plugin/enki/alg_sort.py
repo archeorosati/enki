@@ -13,6 +13,14 @@ import os
 import random
 import shutil
 
+
+def tile_file(feat, folder):
+    """Tile of a cell: the 'tile' field if present, else <id>.png (older runs)."""
+    names = feat.fields().names()
+    if "tile" in names and feat["tile"]:
+        return os.path.join(folder, str(feat["tile"]))
+    return os.path.join(folder, "%d.png" % feat["id"])
+
 from qgis.core import (
     QgsCoordinateTransform, QgsGeometry, QgsProcessingAlgorithm,
     QgsProcessingException, QgsProcessingParameterFeatureSource,
@@ -124,16 +132,17 @@ class EnkiSort(QgsProcessingAlgorithm):
                 k = "Negativi"
             else:
                 k = None
-            rows.append([c["id"], round(s, 4), None if d == float("inf") else round(d, 1), k])
+            tpath = tile_file(c, tiles)
+            rows.append([os.path.basename(tpath), round(s, 4), None if d == float("inf") else round(d, 1), k])
             if k:
-                groups[k].append(c["id"])
+                groups[k].append(tpath)
 
         neg = groups["Negativi"]
         if ratio > 0:
             n = int(round(len(groups["Positivi_ANE"]) * ratio))
             random.Random(seed).shuffle(neg)
             groups["Negativi"] = sorted(neg[:n])
-            kept = set(groups["Negativi"])
+            kept = {os.path.basename(x) for x in groups["Negativi"]}
             for r in rows:
                 if r[3] == "Negativi" and r[0] not in kept:
                     r[3] = "Negativi_non_campionati"
@@ -141,15 +150,14 @@ class EnkiSort(QgsProcessingAlgorithm):
         missing = 0
         for k in FOLDERS:
             os.makedirs(os.path.join(out, k), exist_ok=True)
-            for cid in groups[k]:
-                src = os.path.join(tiles, "%d.png" % cid)
+            for src in groups[k]:
                 if os.path.isfile(src):
                     shutil.copy2(src, os.path.join(out, k, os.path.basename(src)))
                 else:
                     missing += 1
-        with open(os.path.join(out, "smistamento.csv"), "w", newline="", encoding="utf-8") as fh:
+        with open(os.path.join(out, "smistamento_%s.csv" % __import__("datetime").datetime.now().strftime("%Y%m%d_%H%M%S")), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
-            w.writerow(["id", "score", "distanza_sito_m", "cartella"])
+            w.writerow(["tile", "score", "distanza_sito_m", "cartella"])
             w.writerows(rows)
         for k in FOLDERS:
             feedback.pushInfo("%s: %d tile" % (k, len(groups[k])))
