@@ -15,6 +15,8 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QEventLoop, QSize
 from qgis.PyQt.QtGui import QColor, QImage
 
+from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform
+
 from .compat import (FAST_INSERT, NO_THREADING, NUM_DOUBLE, NUM_INT, T_DOUBLE,
                      T_INT, T_STRING, VECTOR_POLYGON, WKB_POLYGON)
 from .core import EnkiModel, classify, default_model_path
@@ -24,6 +26,15 @@ try:
     FMT_RGB888 = QImage.Format.Format_RGB888
 except AttributeError:
     FMT_RGB888 = QImage.Format_RGB888
+
+
+def utm_crs_for(geom, crs, ctx):
+    """UTM zone (WGS 84) containing the centre of the area."""
+    c = QgsGeometry(geom.centroid())
+    c.transform(QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"), ctx))
+    lon, lat = c.asPoint().x(), c.asPoint().y()
+    zone = int((lon + 180) // 6) + 1
+    return QgsCoordinateReferenceSystem("EPSG:%d" % ((32600 if lat >= 0 else 32700) + zone))
 
 
 def render_cell(layer, crs, ctx, rect, px):
@@ -69,8 +80,8 @@ class EnkiDetect(QgsProcessingAlgorithm):
             "e calcola il punteggio Enki (probabilità di tell, in %). "
             "Positivo: >= 99%; da verificare: 98-99%. "
             "Il campo 'etichetta' (Sì/No/Dubbio) serve a raccogliere le verifiche "
-            "per riaddestrare il modello. L'area deve essere in un CRS proiettato in metri "
-            "(es. UTM). Il modello è stato addestrato su immagini satellitari ad alta "
+            "per riaddestrare il modello. Se l'area è in gradi o in Web Mercator viene riproiettata "
+            "nella zona UTM. Il modello è stato addestrato su immagini satellitari ad alta "
             "risoluzione (circa 0,1 m/px): con altre fonti i punteggi possono cambiare."
         )
 
@@ -102,10 +113,12 @@ class EnkiDetect(QgsProcessingAlgorithm):
     def processAlgorithm(self, parameters, context, feedback):
         src = self.parameterAsSource(parameters, self.AREA, context)
         crs = src.sourceCrs()
-        if crs.isGeographic():
-            raise QgsProcessingException(
-                "L'area è in coordinate geografiche: riproiettala in un CRS metrico (es. UTM).")
         geom = QgsGeometry.unaryUnion([f.geometry() for f in src.getFeatures()])
+        if crs.isGeographic() or crs.authid() == "EPSG:3857":
+            utm = utm_crs_for(geom, crs, context.transformContext())
+            geom.transform(QgsCoordinateTransform(crs, utm, context.transformContext()))
+            feedback.pushInfo("Area riproiettata in %s." % utm.authid())
+            crs = utm
         if geom.isEmpty():
             raise QgsProcessingException("L'area è vuota.")
         area_km2 = geom.area() / 1e6

@@ -23,6 +23,11 @@ Works with QGIS 3.22 or later, including QGIS 4 (Qt6).
 
 ## Use
 
+Quickest way: click the **Enki** button in the toolbar, drag a rectangle on the map, choose the
+image layer in the dialog that opens and run. Areas drawn in degrees or Web Mercator are
+reprojected to the right UTM zone automatically.
+
+
 **Enki – riconosci tell in un'area**
 
 - *Area*: a polygon layer in a projected CRS in metres (e.g. UTM), at most 10 km² by default.
