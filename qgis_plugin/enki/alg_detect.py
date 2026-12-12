@@ -9,7 +9,7 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingException,
     QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
     QgsProcessingParameterFile, QgsProcessingParameterFolderDestination,
-    QgsProcessingParameterMapLayer, QgsProcessingParameterNumber,
+    QgsProcessingParameterMapLayer, QgsProcessingParameterRasterLayer, QgsProject, QgsRasterLayer, QgsProcessingParameterNumber,
     QgsProcessingUtils, QgsRectangle, QgsRendererCategory, QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QEventLoop, QSize
@@ -26,6 +26,16 @@ try:
     FMT_RGB888 = QImage.Format.Format_RGB888
 except AttributeError:
     FMT_RGB888 = QImage.Format_RGB888
+
+
+def default_image_layer():
+    """A satellite layer of the project, if there is one."""
+    for lyr in QgsProject.instance().mapLayers().values():
+        src = lyr.source().lower()
+        if isinstance(lyr, QgsRasterLayer) and ("lyrs%3ds" in src or "lyrs=s" in src
+                                                 or "satellite" in lyr.name().lower()):
+            return lyr.id()
+    return None
 
 
 def utm_crs_for(geom, crs, ctx):
@@ -94,8 +104,9 @@ class EnkiDetect(QgsProcessingAlgorithm):
     def initAlgorithm(self, config=None):
         self.addParameter(QgsProcessingParameterFeatureSource(
             self.AREA, "Area da analizzare (poligono)", [VECTOR_POLYGON]))
-        self.addParameter(QgsProcessingParameterMapLayer(
-            self.LAYER, "Layer immagine (es. satellite)"))
+        self.addParameter(QgsProcessingParameterRasterLayer(
+            self.LAYER, "Layer immagine (satellite o ortofoto)",
+            defaultValue=default_image_layer()))
         self.addParameter(QgsProcessingParameterFile(
             self.MODEL, "Modello ONNX", extension="onnx",
             defaultValue=default_model_path()))
@@ -131,7 +142,9 @@ class EnkiDetect(QgsProcessingAlgorithm):
             ensure_onnxruntime()
             raise QgsProcessingException(
                 "Manca il pacchetto onnxruntime: dopo l'installazione riavvia QGIS e rilancia Enki.")
-        layer = self.parameterAsLayer(parameters, self.LAYER, context)
+        layer = self.parameterAsRasterLayer(parameters, self.LAYER, context)
+        if not isinstance(layer, QgsRasterLayer):
+            raise QgsProcessingException("Scegli un layer raster (satellite o ortofoto).")
         model = EnkiModel(self.parameterAsFile(parameters, self.MODEL, context))
         cell = self.parameterAsDouble(parameters, self.CELL, context)
         px = self.parameterAsInt(parameters, self.PX, context)
@@ -148,8 +161,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
             parameters, self.OUTPUT, context, fields, WKB_POLYGON, crs)
 
         bb = geom.boundingBox()
-        x0 = math.floor(bb.xMinimum() / cell) * cell
-        y0 = math.floor(bb.yMinimum() / cell) * cell
+        x0, y0 = bb.xMinimum(), bb.yMinimum()   # grid starts at the area's corner
         cells = []
         y = y0
         while y < bb.yMaximum():
@@ -157,7 +169,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
             while x < bb.xMaximum():
                 r = QgsRectangle(x, y, x + cell, y + cell)
                 g = QgsGeometry.fromRect(r)
-                if g.intersects(geom):
+                if g.intersection(geom).area() > 0.01 * cell * cell:
                     cells.append((r, g))
                 x += cell
             y += cell
