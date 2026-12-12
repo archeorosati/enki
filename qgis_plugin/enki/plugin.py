@@ -1,4 +1,7 @@
+import math
+
 from qgis.core import (
+    Qgis,    QgsDistanceArea, QgsFillSymbol, QgsSingleSymbolRenderer, QgsUnitTypes,
     QgsApplication, QgsFeature, QgsGeometry, QgsProcessingProvider, QgsProject,
     QgsRasterLayer, QgsVectorLayer,
 )
@@ -75,14 +78,22 @@ class EnkiPlugin:
         f = QgsFeature()
         f.setGeometry(QgsGeometry.fromRect(rect))
         lyr.dataProvider().addFeatures([f])
+        lyr.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple({
+            "color": "0,0,0,0", "outline_color": "200,30,30", "outline_width": "0.6"})))
         QgsProject.instance().addMapLayer(lyr)
+        da = QgsDistanceArea()
+        da.setSourceCrs(crs, QgsProject.instance().transformContext())
+        da.setEllipsoid(QgsProject.instance().ellipsoid() or "EPSG:7030")
+        area_km2 = da.convertAreaMeasurement(
+            da.measureArea(QgsGeometry.fromRect(rect)), getattr(QgsUnitTypes, "AreaSquareKilometers", None)
+            or Qgis.AreaUnit.SquareKilometers)
         self.tool.clearRubberBand()
         canvas.unsetMapTool(self.tool)
         if self.prev_tool:
             canvas.setMapTool(self.prev_tool)
         self.action.setChecked(False)
         import processing
-        params = {"AREA": lyr.id()}
+        params = {"AREA": lyr.id(), "MAXAREA": math.ceil(area_km2 * 100) / 100 + 0.01}
         raster = self.iface.activeLayer()
         if isinstance(raster, QgsRasterLayer):
             params["LAYER"] = raster.id()
