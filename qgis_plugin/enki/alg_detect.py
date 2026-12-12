@@ -1,0 +1,182 @@
+import math
+import os
+
+import numpy as np
+from qgis.core import (
+    QgsCategorizedSymbolRenderer, QgsEditorWidgetSetup, QgsFeature,
+    QgsFeatureSink, QgsField, QgsFields, QgsFillSymbol, QgsGeometry,
+    QgsMapRendererSequentialJob, QgsMapSettings, QgsProcessing,
+    QgsProcessingAlgorithm, QgsProcessingException,
+    QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
+    QgsProcessingParameterFile, QgsProcessingParameterFolderDestination,
+    QgsProcessingParameterMapLayer, QgsProcessingParameterNumber,
+    QgsProcessingUtils, QgsRectangle, QgsRendererCategory, QgsWkbTypes,
+)
+from qgis.PyQt.QtCore import QEventLoop, QSize, QVariant
+from qgis.PyQt.QtGui import QColor, QImage
+
+from .core import EnkiModel, classify, default_model_path
+
+try:
+    FMT_RGB888 = QImage.Format.Format_RGB888
+except AttributeError:
+    FMT_RGB888 = QImage.Format_RGB888
+
+
+def render_cell(layer, crs, ctx, rect, px):
+    ms = QgsMapSettings()
+    ms.setLayers([layer])
+    ms.setDestinationCrs(crs)
+    ms.setTransformContext(ctx)
+    ms.setExtent(rect)
+    ms.setOutputSize(QSize(px, px))
+    ms.setBackgroundColor(QColor(255, 255, 255))
+    job = QgsMapRendererSequentialJob(ms)
+    loop = QEventLoop()
+    job.finished.connect(loop.quit)
+    job.start()
+    loop.exec()
+    img = job.renderedImage().convertToFormat(FMT_RGB888)
+    w, h, bpl = img.width(), img.height(), img.bytesPerLine()
+    ptr = img.constBits()
+    ptr.setsize(h * bpl)
+    arr = np.frombuffer(ptr, np.uint8).reshape(h, bpl)[:, : w * 3].reshape(h, w, 3)
+    return arr.copy()
+
+
+def save_png(rgb_float, path):
+    a = np.ascontiguousarray(np.clip(np.rint(rgb_float), 0, 255).astype(np.uint8))
+    h, w = a.shape[:2]
+    QImage(a.tobytes(), w, h, 3 * w, FMT_RGB888).copy().save(path)
+
+
+class EnkiDetect(QgsProcessingAlgorithm):
+    AREA, LAYER, MODEL, CELL, PX, MAXAREA, TILES, OUTPUT = (
+        "AREA", "LAYER", "MODEL", "CELL", "PX", "MAXAREA", "TILES", "OUTPUT")
+
+    def name(self):
+        return "detect"
+
+    def displayName(self):
+        return "Enki - riconosci tell in un'area"
+
+    def shortHelpString(self):
+        return (
+            "Divide l'area in celle da 350 m, ne esporta l'immagine dal layer scelto "
+            "e calcola il punteggio Enki (probabilità di tell, in %). "
+            "Positivo: >= 99%; da verificare: 98-99%. "
+            "Il campo 'etichetta' (Sì/No/Dubbio) serve a raccogliere le verifiche "
+            "per riaddestrare il modello. L'area deve essere in un CRS proiettato in metri "
+            "(es. UTM). Il modello è stato addestrato su immagini satellitari ad alta "
+            "risoluzione (circa 0,1 m/px): con altre fonti i punteggi possono cambiare."
+        )
+
+    def flags(self):
+        return super().flags() | QgsProcessingAlgorithm.FlagNoThreading
+
+    def createInstance(self):
+        return EnkiDetect()
+
+    def initAlgorithm(self, config=None):
+        self.addParameter(QgsProcessingParameterFeatureSource(
+            self.AREA, "Area da analizzare (poligono)", [QgsProcessing.TypeVectorPolygon]))
+        self.addParameter(QgsProcessingParameterMapLayer(
+            self.LAYER, "Layer immagine (es. satellite)"))
+        self.addParameter(QgsProcessingParameterFile(
+            self.MODEL, "Modello ONNX", extension="onnx",
+            defaultValue=default_model_path()))
+        self.addParameter(QgsProcessingParameterNumber(
+            self.CELL, "Lato della cella (m)", QgsProcessingParameterNumber.Double, 350.0, minValue=10))
+        self.addParameter(QgsProcessingParameterNumber(
+            self.PX, "Pixel per cella in esportazione", QgsProcessingParameterNumber.Integer, 3023, minValue=350))
+        self.addParameter(QgsProcessingParameterNumber(
+            self.MAXAREA, "Area massima (km²)", QgsProcessingParameterNumber.Double, 10.0, minValue=0.1))
+        self.addParameter(QgsProcessingParameterFolderDestination(
+            self.TILES, "Cartella dove salvare le tile (per le etichette)", optional=True))
+        self.addParameter(QgsProcessingParameterFeatureSink(
+            self.OUTPUT, "Celle Enki", QgsProcessing.TypeVectorPolygon))
+
+    def processAlgorithm(self, parameters, context, feedback):
+        src = self.parameterAsSource(parameters, self.AREA, context)
+        crs = src.sourceCrs()
+        if crs.isGeographic():
+            raise QgsProcessingException(
+                "L'area è in coordinate geografiche: riproiettala in un CRS metrico (es. UTM).")
+        geom = QgsGeometry.unaryUnion([f.geometry() for f in src.getFeatures()])
+        if geom.isEmpty():
+            raise QgsProcessingException("L'area è vuota.")
+        area_km2 = geom.area() / 1e6
+        max_km2 = self.parameterAsDouble(parameters, self.MAXAREA, context)
+        if area_km2 > max_km2:
+            raise QgsProcessingException(
+                "Area di %.2f km², oltre il limite di %.2f km²." % (area_km2, max_km2))
+
+        layer = self.parameterAsLayer(parameters, self.LAYER, context)
+        model = EnkiModel(self.parameterAsFile(parameters, self.MODEL, context))
+        cell = self.parameterAsDouble(parameters, self.CELL, context)
+        px = self.parameterAsInt(parameters, self.PX, context)
+        tiles = self.parameterAsString(parameters, self.TILES, context)
+        if tiles:
+            os.makedirs(tiles, exist_ok=True)
+
+        fields = QgsFields()
+        fields.append(QgsField("id", QVariant.Int))
+        fields.append(QgsField("score", QVariant.Double))
+        fields.append(QgsField("classe", QVariant.String))
+        fields.append(QgsField("etichetta", QVariant.String))
+        sink, self.dest_id = self.parameterAsSink(
+            parameters, self.OUTPUT, context, fields, QgsWkbTypes.Polygon, crs)
+
+        bb = geom.boundingBox()
+        x0 = math.floor(bb.xMinimum() / cell) * cell
+        y0 = math.floor(bb.yMinimum() / cell) * cell
+        cells = []
+        y = y0
+        while y < bb.yMaximum():
+            x = x0
+            while x < bb.xMaximum():
+                r = QgsRectangle(x, y, x + cell, y + cell)
+                g = QgsGeometry.fromRect(r)
+                if g.intersects(geom):
+                    cells.append((r, g))
+                x += cell
+            y += cell
+        feedback.pushInfo("Area %.2f km², %d celle." % (area_km2, len(cells)))
+
+        n_pos = 0
+        for i, (r, g) in enumerate(cells, start=1):
+            if feedback.isCanceled():
+                break
+            rgb = render_cell(layer, crs, context.transformContext(), r, px)
+            s = model.score(rgb)
+            if tiles:
+                from .core import tf_bilinear
+                save_png(tf_bilinear(rgb), os.path.join(tiles, "%d.png" % i))
+            c = classify(s)
+            n_pos += c == "positivo"
+            f = QgsFeature(fields)
+            f.setGeometry(g)
+            f.setAttributes([i, round(s, 4), c, None])
+            sink.addFeature(f, QgsFeatureSink.FastInsert)
+            feedback.setProgress(100.0 * i / len(cells))
+        feedback.pushInfo("Celle positive (>= 99%%): %d su %d." % (n_pos, len(cells)))
+        return {self.OUTPUT: self.dest_id}
+
+    def postProcessAlgorithm(self, context, feedback):
+        lyr = QgsProcessingUtils.mapLayerFromString(self.dest_id, context)
+        if lyr is None:
+            return {self.OUTPUT: self.dest_id}
+        idx = lyr.fields().indexOf("etichetta")
+        lyr.setEditorWidgetSetup(idx, QgsEditorWidgetSetup(
+            "ValueMap", {"map": [{"Sì": "Sì"}, {"No": "No"}, {"Dubbio": "Dubbio"}]}))
+        cats = []
+        for value, fill, outline in (
+                ("positivo", "160,60,30,170", "110,40,20"),
+                ("da verificare", "215,160,70,150", "150,105,40"),
+                ("negativo", "0,0,0,0", "150,135,115")):
+            sym = QgsFillSymbol.createSimple(
+                {"color": fill, "outline_color": outline, "outline_width": "0.2"})
+            cats.append(QgsRendererCategory(value, sym, value))
+        lyr.setRenderer(QgsCategorizedSymbolRenderer("classe", cats))
+        lyr.triggerRepaint()
+        return {self.OUTPUT: self.dest_id}
