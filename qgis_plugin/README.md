@@ -6,17 +6,20 @@ collected to retrain the model.
 
 ## Install
 
-1. Copy the `enki` folder into your QGIS plugins folder
-   (QGIS: *Settings → User Profiles → Open Active Profile Folder → python/plugins*).
-2. Create `enki/model/` and copy `model_enki/enki0_0.onnx` from this repository into it.
-3. Install `onnxruntime` in the Python used by QGIS:
-   - Windows: open *OSGeo4W Shell* and run `python -m pip install onnxruntime`
-   - macOS: `/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install onnxruntime`
-     (the path can vary with the QGIS version)
-   - Linux: `python3 -m pip install --user onnxruntime`
-4. Restart QGIS and enable **Enki** in *Plugins → Manage and Install Plugins*.
+1. In QGIS: *Plugins → Manage and Install Plugins → Install from ZIP*, and choose the plugin ZIP
+   (it contains the model in `enki/model/`). To install from this repository instead, copy the
+   `enki` folder into the QGIS plugins folder and put `model_enki/enki0_0.onnx` in `enki/model/`.
+2. On first run the plugin asks to install the Python package `onnxruntime`; accept, then restart QGIS.
+   On QGIS 3 (numpy 1.x) numpy is kept below version 2, so that other parts of QGIS keep working;
+   on QGIS 4 the latest versions are installed.
 
-The algorithms appear in the *Processing Toolbox* under **Enki**.
+Manual install, if the automatic one fails (replace the path with your QGIS):
+- macOS: `/Applications/QGIS-LTR.app/Contents/MacOS/bin/python3 -m pip install onnxruntime "numpy<2"`
+  (on QGIS 4 leave out `"numpy<2"`)
+- Windows: in the *OSGeo4W Shell*, `python -m pip install onnxruntime "numpy<2"`
+- Linux: `python3 -m pip install --user onnxruntime`
+
+Works with QGIS 3.22 or later, including QGIS 4 (Qt6).
 
 ## Use
 

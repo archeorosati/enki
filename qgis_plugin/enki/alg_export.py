@@ -8,6 +8,8 @@ from qgis.core import (
     QgsProcessingParameterVectorLayer,
 )
 
+from .compat import FILE_FOLDER, VECTOR_POLYGON
+
 FOLDERS = {"Sì": "Positive", "No": "Negative", "Dubbio": "Dubbio"}
 
 
@@ -32,9 +34,9 @@ class EnkiExport(QgsProcessingAlgorithm):
 
     def initAlgorithm(self, config=None):
         self.addParameter(QgsProcessingParameterVectorLayer(
-            self.INPUT, "Layer delle celle Enki", [QgsProcessing.TypeVectorPolygon]))
+            self.INPUT, "Layer delle celle Enki", [VECTOR_POLYGON]))
         self.addParameter(QgsProcessingParameterFile(
-            self.TILES, "Cartella delle tile", behavior=QgsProcessingParameterFile.Folder))
+            self.TILES, "Cartella delle tile", behavior=FILE_FOLDER))
         self.addParameter(QgsProcessingParameterFolderDestination(
             self.OUTPUT, "Cartella di destinazione"))
 

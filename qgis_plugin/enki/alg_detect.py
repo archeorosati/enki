@@ -12,10 +12,13 @@ from qgis.core import (
     QgsProcessingParameterMapLayer, QgsProcessingParameterNumber,
     QgsProcessingUtils, QgsRectangle, QgsRendererCategory, QgsWkbTypes,
 )
-from qgis.PyQt.QtCore import QEventLoop, QSize, QVariant
+from qgis.PyQt.QtCore import QEventLoop, QSize
 from qgis.PyQt.QtGui import QColor, QImage
 
+from .compat import (FAST_INSERT, NO_THREADING, NUM_DOUBLE, NUM_INT, T_DOUBLE,
+                     T_INT, T_STRING, VECTOR_POLYGON, WKB_POLYGON)
 from .core import EnkiModel, classify, default_model_path
+from .deps import ensure_onnxruntime, has_onnxruntime
 
 try:
     FMT_RGB888 = QImage.Format.Format_RGB888
@@ -72,29 +75,29 @@ class EnkiDetect(QgsProcessingAlgorithm):
         )
 
     def flags(self):
-        return super().flags() | QgsProcessingAlgorithm.FlagNoThreading
+        return super().flags() | NO_THREADING
 
     def createInstance(self):
         return EnkiDetect()
 
     def initAlgorithm(self, config=None):
         self.addParameter(QgsProcessingParameterFeatureSource(
-            self.AREA, "Area da analizzare (poligono)", [QgsProcessing.TypeVectorPolygon]))
+            self.AREA, "Area da analizzare (poligono)", [VECTOR_POLYGON]))
         self.addParameter(QgsProcessingParameterMapLayer(
             self.LAYER, "Layer immagine (es. satellite)"))
         self.addParameter(QgsProcessingParameterFile(
             self.MODEL, "Modello ONNX", extension="onnx",
             defaultValue=default_model_path()))
         self.addParameter(QgsProcessingParameterNumber(
-            self.CELL, "Lato della cella (m)", QgsProcessingParameterNumber.Double, 350.0, minValue=10))
+            self.CELL, "Lato della cella (m)", NUM_DOUBLE, 350.0, minValue=10))
         self.addParameter(QgsProcessingParameterNumber(
-            self.PX, "Pixel per cella in esportazione", QgsProcessingParameterNumber.Integer, 3023, minValue=350))
+            self.PX, "Pixel per cella in esportazione", NUM_INT, 3023, minValue=350))
         self.addParameter(QgsProcessingParameterNumber(
-            self.MAXAREA, "Area massima (km²)", QgsProcessingParameterNumber.Double, 10.0, minValue=0.1))
+            self.MAXAREA, "Area massima (km²)", NUM_DOUBLE, 10.0, minValue=0.1))
         self.addParameter(QgsProcessingParameterFolderDestination(
             self.TILES, "Cartella dove salvare le tile (per le etichette)", optional=True))
         self.addParameter(QgsProcessingParameterFeatureSink(
-            self.OUTPUT, "Celle Enki", QgsProcessing.TypeVectorPolygon))
+            self.OUTPUT, "Celle Enki", VECTOR_POLYGON))
 
     def processAlgorithm(self, parameters, context, feedback):
         src = self.parameterAsSource(parameters, self.AREA, context)
@@ -111,6 +114,10 @@ class EnkiDetect(QgsProcessingAlgorithm):
             raise QgsProcessingException(
                 "Area di %.2f km², oltre il limite di %.2f km²." % (area_km2, max_km2))
 
+        if not has_onnxruntime():
+            ensure_onnxruntime()
+            raise QgsProcessingException(
+                "Manca il pacchetto onnxruntime: dopo l'installazione riavvia QGIS e rilancia Enki.")
         layer = self.parameterAsLayer(parameters, self.LAYER, context)
         model = EnkiModel(self.parameterAsFile(parameters, self.MODEL, context))
         cell = self.parameterAsDouble(parameters, self.CELL, context)
@@ -120,12 +127,12 @@ class EnkiDetect(QgsProcessingAlgorithm):
             os.makedirs(tiles, exist_ok=True)
 
         fields = QgsFields()
-        fields.append(QgsField("id", QVariant.Int))
-        fields.append(QgsField("score", QVariant.Double))
-        fields.append(QgsField("classe", QVariant.String))
-        fields.append(QgsField("etichetta", QVariant.String))
+        fields.append(QgsField("id", T_INT))
+        fields.append(QgsField("score", T_DOUBLE))
+        fields.append(QgsField("classe", T_STRING))
+        fields.append(QgsField("etichetta", T_STRING))
         sink, self.dest_id = self.parameterAsSink(
-            parameters, self.OUTPUT, context, fields, QgsWkbTypes.Polygon, crs)
+            parameters, self.OUTPUT, context, fields, WKB_POLYGON, crs)
 
         bb = geom.boundingBox()
         x0 = math.floor(bb.xMinimum() / cell) * cell
@@ -157,7 +164,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
             f = QgsFeature(fields)
             f.setGeometry(g)
             f.setAttributes([i, round(s, 4), c, None])
-            sink.addFeature(f, QgsFeatureSink.FastInsert)
+            sink.addFeature(f, FAST_INSERT)
             feedback.setProgress(100.0 * i / len(cells))
         feedback.pushInfo("Celle positive (>= 99%%): %d su %d." % (n_pos, len(cells)))
         return {self.OUTPUT: self.dest_id}
