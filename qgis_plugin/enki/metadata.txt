@@ -1,0 +1,17 @@
+[general]
+name=Enki
+qgisMinimumVersion=3.22
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Semi-automatic identification of archaeological mounds (tells) from satellite imagery, with labelling of results for retraining.
+about=Runs the Enki model (EfficientNetB0, ONNX) on 350 m cells of a user-drawn area, using any image layer loaded in QGIS. Results get a Sì/No/Dubbio label field to collect verified false positives and true positives. Requires the Python package onnxruntime, which the plugin offers to install on first run.
+version=0.5.0
+author=Paolo Rosati
+email=archeorosati@gmail.com
+icon=icon.png
+homepage=https://github.com/archeorosati/enki
+repository=https://github.com/archeorosati/enki
+tracker=https://github.com/archeorosati/enki/issues
+tags=archaeology,remote sensing,deep learning,tell,mounds
+experimental=True
+hasProcessingProvider=yes
