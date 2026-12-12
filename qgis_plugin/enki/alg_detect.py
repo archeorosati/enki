@@ -9,7 +9,7 @@ from qgis.core import (
     QgsProcessingAlgorithm, QgsProcessingException,
     QgsProcessingParameterFeatureSink, QgsProcessingParameterFeatureSource,
     QgsProcessingParameterFile, QgsProcessingParameterFolderDestination,
-    QgsProcessingParameterMapLayer, QgsProcessingParameterRasterLayer, QgsProject, QgsRasterLayer, QgsProcessingParameterNumber,
+    QgsProcessingParameterMapLayer, QgsProcessingParameterBoolean, QgsProcessingParameterRasterLayer, QgsProject, QgsRasterLayer, QgsProcessingParameterNumber,
     QgsProcessingUtils, QgsRectangle, QgsRendererCategory, QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QEventLoop, QSize
@@ -75,8 +75,8 @@ def save_png(rgb_float, path):
 
 
 class EnkiDetect(QgsProcessingAlgorithm):
-    AREA, LAYER, MODEL, CELL, PX, MAXAREA, TILES, OUTPUT = (
-        "AREA", "LAYER", "MODEL", "CELL", "PX", "MAXAREA", "TILES", "OUTPUT")
+    AREA, LAYER, MODEL, CELL, OVERLAP, PX, MAXAREA, TILES, OUTPUT = (
+        "AREA", "LAYER", "MODEL", "CELL", "OVERLAP", "PX", "MAXAREA", "TILES", "OUTPUT")
 
     def name(self):
         return "detect"
@@ -112,6 +112,9 @@ class EnkiDetect(QgsProcessingAlgorithm):
             defaultValue=default_model_path()))
         self.addParameter(QgsProcessingParameterNumber(
             self.CELL, "Lato della cella (m)", NUM_DOUBLE, 350.0, minValue=10))
+        self.addParameter(QgsProcessingParameterBoolean(
+            self.OVERLAP, "Griglia sovrapposta: aggiunge una seconda griglia spostata di mezza cella "
+            "(tempo doppio; evita di tagliare i siti tra due celle)", False))
         self.addParameter(QgsProcessingParameterNumber(
             self.PX, "Pixel per cella in esportazione", NUM_INT, 3023, minValue=350))
         self.addParameter(QgsProcessingParameterNumber(
@@ -147,6 +150,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
             raise QgsProcessingException("Scegli un layer raster (satellite o ortofoto).")
         model = EnkiModel(self.parameterAsFile(parameters, self.MODEL, context))
         cell = self.parameterAsDouble(parameters, self.CELL, context)
+        overlap = self.parameterAsBool(parameters, self.OVERLAP, context)
         px = self.parameterAsInt(parameters, self.PX, context)
         tiles = self.parameterAsString(parameters, self.TILES, context)
         if tiles:
@@ -157,26 +161,28 @@ class EnkiDetect(QgsProcessingAlgorithm):
         fields.append(QgsField("score", T_DOUBLE))
         fields.append(QgsField("classe", T_STRING))
         fields.append(QgsField("etichetta", T_STRING))
+        fields.append(QgsField("griglia", T_STRING))
         sink, self.dest_id = self.parameterAsSink(
             parameters, self.OUTPUT, context, fields, WKB_POLYGON, crs)
 
         bb = geom.boundingBox()
-        x0, y0 = bb.xMinimum(), bb.yMinimum()   # grid starts at the area's corner
         cells = []
-        y = y0
-        while y < bb.yMaximum():
-            x = x0
-            while x < bb.xMaximum():
-                r = QgsRectangle(x, y, x + cell, y + cell)
-                g = QgsGeometry.fromRect(r)
-                if g.intersection(geom).area() > 0.01 * cell * cell:
-                    cells.append((r, g))
-                x += cell
-            y += cell
+        offsets = [("A", 0.0)] + ([("B", cell / 2.0)] if overlap else [])
+        for gname, off in offsets:
+            y = bb.yMinimum() - off
+            while y < bb.yMaximum():
+                x = bb.xMinimum() - off
+                while x < bb.xMaximum():
+                    r = QgsRectangle(x, y, x + cell, y + cell)
+                    g = QgsGeometry.fromRect(r)
+                    if g.intersection(geom).area() > 0.01 * cell * cell:
+                        cells.append((r, g, gname))
+                    x += cell
+                y += cell
         feedback.pushInfo("Area %.2f km², %d celle." % (area_km2, len(cells)))
 
         n_pos = 0
-        for i, (r, g) in enumerate(cells, start=1):
+        for i, (r, g, gname) in enumerate(cells, start=1):
             if feedback.isCanceled():
                 break
             rgb = render_cell(layer, crs, context.transformContext(), r, px)
@@ -188,7 +194,7 @@ class EnkiDetect(QgsProcessingAlgorithm):
             n_pos += c == "positivo"
             f = QgsFeature(fields)
             f.setGeometry(g)
-            f.setAttributes([i, round(s, 4), c, None])
+            f.setAttributes([i, round(s, 4), c, None, gname])
             sink.addFeature(f, FAST_INSERT)
             feedback.setProgress(100.0 * i / len(cells))
         feedback.pushInfo("Celle positive (>= 99%%): %d su %d." % (n_pos, len(cells)))
